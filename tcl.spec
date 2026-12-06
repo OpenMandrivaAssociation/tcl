@@ -154,7 +154,12 @@ autoreconf -fiv
 	--enable-symbols \
 	--enable-shared \
 	--with-system-libtommath \
-	--disable-rpath
+	--disable-rpath \
+	--disable-zipfs
+
+# Zipfs appends the script library to libtcl.so. Strip drops that
+# trailer, and the bundled thread package then needs a Tcl 9 tclsh
+# that does not exist yet. Keep the files in %{_datadir}/%{name}%{major}.
 
 %make_build CFLAGS="%{optflags}" LDFLAGS="%{ldflags}" TCL_LIBRARY=%{_datadir}/%{name}%{major}
 popd
