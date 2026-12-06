@@ -1,7 +1,6 @@
-diff -up tcl9.0.2/library/auto.tcl.1~ tcl9.0.2/library/auto.tcl
---- tcl9.0.2/library/auto.tcl.1~	2025-06-16 14:11:43.000000000 +0200
-+++ tcl9.0.2/library/auto.tcl	2025-07-04 23:31:57.336551913 +0200
-@@ -142,6 +142,13 @@ proc tcl_findLibrary {basename version p
+--- tcl9.1.0/library/auto.tcl
++++ tcl9.1.0/library/auto.tcl
+@@ -142,6 +142,13 @@
  	    lappend dirs [::${basename}::pkgconfig get scriptdir,runtime]
  	}
  
@@ -15,54 +14,98 @@ diff -up tcl9.0.2/library/auto.tcl.1~ tcl9.0.2/library/auto.tcl
  	# 3. Relative to auto_path directories.  This checks relative to the
  	# Tcl library as well as allowing loading of libraries added to the
  	# auto_path that is not relative to the core library or binary paths.
-diff -up tcl9.0.2/library/init.tcl.1~ tcl9.0.2/library/init.tcl
---- tcl9.0.2/library/init.tcl.1~	2025-06-16 14:11:43.000000000 +0200
-+++ tcl9.0.2/library/init.tcl	2025-07-04 23:31:57.336628467 +0200
-@@ -60,16 +60,11 @@ if {![info exists auto_path]} {
- namespace eval tcl {
-     if {![interp issafe]} {
- 	variable Dir
--	foreach Dir [list $::tcl_library [file dirname $::tcl_library]] {
-+	foreach Dir [list $::tcl_library] {
- 	    if {$Dir ni $::auto_path} {
- 		lappend ::auto_path $Dir
- 	    }
+--- tcl9.1.0/generic/tclInterp.c
++++ tcl9.1.0/generic/tclInterp.c
+@@ -689,9 +689,7 @@
+  *
+  *	- If auto_path does not exist, it is initialized with the content
+  *	  of the TCLLIBPATH environment variable with tilde expansion
+- *	- The tcl_library directory and its parent
+- *	- The lib subdirectory in the parent directory of the directory
+- *	  containing the executable
++ *	- The tcl_library directory
+  *	- The elements of tcl_pkgPath
+  *
+  *	The function also adds the encoding subdirectory of tcl_library
+@@ -731,8 +729,6 @@
+      * should be short so not worth hashed lookups.
+      */
+ 
+-    int result;
+-
+     /* Initialize from TCLLIBPATH only if auto_path did not already exist */
+     if (autoPathPtr == NULL) {
+ 	autoPathPtr = Tcl_NewObj();
+@@ -744,41 +740,15 @@
+ 	autoPathPtr = Tcl_DuplicateObj(autoPathPtr);
+     }
+ 
+-    /* tcl_library and its parent */
++    /* tcl_library only. Its parent is /usr/share, and <bindir>/../lib is
++     * /usr/lib. Searching either walks an unrelated tree. Versioned package
++     * directories come from tcl_pkgPath. */
+     Tcl_Obj *objPtr = Tcl_GetVar2Ex(interp, "tcl_library", NULL, TCL_GLOBAL_ONLY);
+     if (objPtr) {
+ 	if (TclListObjInsertIfAbsent(interp, autoPathPtr, objPtr, TCL_SIZE_MAX) != TCL_OK) {
+ 	    Tcl_DecrRefCount(autoPathPtr);
+ 	    return TCL_ERROR;
  	}
--	set Dir [file join [file dirname [file dirname \
--		[info nameofexecutable]]] lib]
--	if {$Dir ni $::auto_path} {
--	    lappend ::auto_path $Dir
+-	objPtr = TclPathPart(interp, objPtr, TCL_PATH_DIRNAME);
+-	if (objPtr) {
+-	    result = TclListObjInsertIfAbsent(interp, autoPathPtr, objPtr, TCL_SIZE_MAX);
+-	    Tcl_DecrRefCount(objPtr); /* TclPathPart returns a reference */
+-	    if (result != TCL_OK) {
+-		Tcl_DecrRefCount(autoPathPtr);
+-		return TCL_ERROR;
+-	    }
 -	}
- 	if {[info exists ::tcl_pkgPath]} { catch {
- 	    foreach Dir $::tcl_pkgPath {
- 		if {$Dir ni $::auto_path} {
-diff -up tcl9.0.2/unix/configure.1~ tcl9.0.2/unix/configure
---- tcl9.0.2/unix/configure.1~	2025-06-16 14:11:43.000000000 +0200
-+++ tcl9.0.2/unix/configure	2025-07-04 23:36:18.705676843 +0200
-@@ -11305,9 +11305,9 @@ if test "$FRAMEWORK_BUILD" = "1" ; then
+-    }
+-
+-    /* parent/lib */
+-    Tcl_Obj *dirs[3] = {NULL, NULL, NULL}; /* exedir, exedirparent, lib */
+-    Tcl_Size dirCount = TclGetObjExecutableAncestors(interp, 2, dirs);
+-    if (dirCount == 2) {
+-	assert(dirs[1]);
+-	dirs[2] = Tcl_NewStringObj("lib", 3);
+-	Tcl_IncrRefCount(dirs[2]);
+-	objPtr = TclJoinPath(2, &dirs[1], false);
+-	if (objPtr != NULL) {
+-	    /* Note: TclListObjInsertIfAbsent handles 0 and non-0 ref counts */
+-	    (void) TclListObjInsertIfAbsent(NULL, autoPathPtr, objPtr, TCL_SIZE_MAX);
+-	}
+-    }
+-    for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); ++i) {
+-	if (dirs[i] != NULL) {
+-	    Tcl_DecrRefCount(dirs[i]);
+-	}
+     }
+ 
+     /* tcl_pkgPath. Errors ignored like original. Note no tildeexpand */
+--- tcl9.1.0/unix/configure
++++ tcl9.1.0/unix/configure
+@@ -11551,9 +11551,9 @@
      test -z "$TCL_MODULE_PATH"  && \
  	TCL_MODULE_PATH="~/Library/Tcl:/Library/Tcl"
  elif test "$prefix/lib" != "$libdir"; then
 -    test -z "$TCL_PACKAGE_PATH" && TCL_PACKAGE_PATH="${libdir}:${prefix}/lib"
-+    test -z "$TCL_PACKAGE_PATH" && TCL_PACKAGE_PATH="${libdir}/tcl9.0:${prefix}/share/tcl9.0:${libdir}/tk9.0:${prefix}/share/tk9.0"
++    test -z "$TCL_PACKAGE_PATH" && TCL_PACKAGE_PATH="${libdir}/tcl${TCL_VERSION}:${prefix}/share/tcl${TCL_VERSION}:${libdir}/tk${TCL_VERSION}:${prefix}/share/tk${TCL_VERSION}"
  else
 -    test -z "$TCL_PACKAGE_PATH" && TCL_PACKAGE_PATH="${prefix}/lib"
-+    test -z "$TCL_PACKAGE_PATH" && TCL_PACKAGE_PATH="${libdir}/tcl9.0:${prefix}/share/tcl9.0:${libdir}/tk9.0:${prefix}/share/tk9.0"
++    test -z "$TCL_PACKAGE_PATH" && TCL_PACKAGE_PATH="${libdir}/tcl${TCL_VERSION}:${prefix}/share/tcl${TCL_VERSION}:${libdir}/tk${TCL_VERSION}:${prefix}/share/tk${TCL_VERSION}"
  fi
  
  #--------------------------------------------------------------------
-diff -up tcl9.0.2/unix/configure.ac.1~ tcl9.0.2/unix/configure.ac
---- tcl9.0.2/unix/configure.ac.1~	2025-06-16 14:11:43.000000000 +0200
-+++ tcl9.0.2/unix/configure.ac	2025-07-04 23:35:47.843686875 +0200
-@@ -871,9 +871,9 @@ if test "$FRAMEWORK_BUILD" = "1" ; then
+--- tcl9.1.0/unix/configure.ac
++++ tcl9.1.0/unix/configure.ac
+@@ -870,9 +870,9 @@
      test -z "$TCL_MODULE_PATH"  && \
  	TCL_MODULE_PATH="~/Library/Tcl:/Library/Tcl"
  elif test "$prefix/lib" != "$libdir"; then
 -    test -z "$TCL_PACKAGE_PATH" && TCL_PACKAGE_PATH="${libdir}:${prefix}/lib"
-+    test -z "$TCL_PACKAGE_PATH" && TCL_PACKAGE_PATH="${libdir}/tcl9.0:${prefix}/share/tcl9.0:${libdir}/tk9.0:${prefix}/share/tk9.0"
++    test -z "$TCL_PACKAGE_PATH" && TCL_PACKAGE_PATH="${libdir}/tcl${TCL_VERSION}:${prefix}/share/tcl${TCL_VERSION}:${libdir}/tk${TCL_VERSION}:${prefix}/share/tk${TCL_VERSION}"
  else
 -    test -z "$TCL_PACKAGE_PATH" && TCL_PACKAGE_PATH="${prefix}/lib"
-+    test -z "$TCL_PACKAGE_PATH" && TCL_PACKAGE_PATH="${libdir}/tcl9.0:${prefix}/share/tcl9.0:${libdir}/tk9.0:${prefix}/share/tk9.0"
++    test -z "$TCL_PACKAGE_PATH" && TCL_PACKAGE_PATH="${libdir}/tcl${TCL_VERSION}:${prefix}/share/tcl${TCL_VERSION}:${libdir}/tk${TCL_VERSION}:${prefix}/share/tk${TCL_VERSION}"
  fi
  
  #--------------------------------------------------------------------

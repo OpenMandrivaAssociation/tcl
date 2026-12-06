@@ -16,7 +16,7 @@
 
 Summary:	Tool Command Language, pronounced tickle
 Name:		tcl
-Version:	9.0.4
+Version:	9.1.0
 Release:	1
 Group:		System/Libraries
 License:	BSD
@@ -133,7 +133,7 @@ Documentation files for %{name}.
 #--------------------------------------------------------------------
 
 %prep
-%autosetup -p1 -n tcl9.0.4
+%autosetup -p1 -n tcl%{version}
 
 rm -r compat/zlib
 %if !%{with sqlite}
@@ -175,7 +175,7 @@ ln -s lib%{name}%{major}.so %{buildroot}%{_libdir}/lib%{name}.so
 mkdir -p %{buildroot}/%{_libdir}/%{name}%{major}
  
 # postgresql and maybe other packages too need tclConfig.sh
-# paths don't look at /usr/lib for efficiency, so we symlink into tcl9.0 for now
+# paths don't look at /usr/lib for efficiency, so we symlink into the versioned directory
 ln -s %{_libdir}/%{name}Config.sh %{buildroot}/%{_libdir}/%{name}%{major}/%{name}Config.sh
  
 mkdir -p %{buildroot}/%{_includedir}/%{name}-private/{generic,unix}
